@@ -233,8 +233,10 @@ async function startNote(src){
       if(mm&&blob.size>1000){await putClip(mm.id,blob);mm.clip=true;mm.dur=+dur.toFixed(1);mm.mime=blob.type;LS.set("marks",marks);diag("opname bewaard: "+dur.toFixed(0)+" s, "+Math.round(blob.size/1024)+" kB")}
       else diag("opname leeg ("+blob.size+" bytes)");
       renderMarks();setRecUI(false)};
+    const t0=Date.now();
+    rec.onstart=()=>{const lat=Date.now()-m.at;log("recstart",{id:m.id,lat});diag("microfoon klaar na "+(lat/1000).toFixed(1)+" s");setTimeout(()=>ping("start"),250)};
     rec.start(1000);
-    ping("start");setRecUI(true);
+    setRecUI(true);
     const tr=stream.getAudioTracks()[0];
     diag("opname gestart"+(document.hidden?" (scherm uit)":"")+" · bron: "+(tr?.label||"?")+(tr?.muted?" · GEDEMPT":""));
     if(tr){tr.onmute=()=>diag("microfoon gedempt door het systeem");tr.onunmute=()=>diag("microfoon weer actief");tr.onended=()=>diag("microfoon gestopt door het systeem")}
