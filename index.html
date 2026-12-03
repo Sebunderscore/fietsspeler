@@ -121,7 +121,7 @@ h2{font-size:18px;margin:0 0 8px}
     <summary>Zo werkt het op de fiets</summary>
     <dl class="keys">
       <dt>1× drukken</dt><dd>pauze of verder</dd>
-      <dt>2× drukken</dt><dd>notitie: de aflevering stopt, je hoort een hoge ping en je kunt praten. Druk 1× als je klaar bent; dan klinkt een lage ping en gaat de aflevering verder. Na 90 seconden stopt de opname vanzelf.</dd>
+      <dt>2× drukken</dt><dd>notitie: de aflevering stopt, je hoort een hoge ping en je kunt praten. Ben je 2 à 3 seconden stil, dan klinkt een lage ping en gaat de aflevering vanzelf verder. Niet drukken tijdens het praten: dan dempt iOS de microfoon. Na 60 seconden stopt de opname altijd.</dd>
       <dt>3× drukken</dt><dd>15 seconden terug</dd>
     </dl>
     <ol>
@@ -173,7 +173,7 @@ const LS={get(k,d){try{const v=localStorage.getItem("fiets:"+k);return v?JSON.pa
 let EPS=[],cur=LS.get("ep",1),pos=LS.get("pos",{}),marks=LS.get("marks",[]),events=LS.get("events",[]),rate=LS.get("rate",1),micMode=LS.get("micmode","mark");
 const A=new Audio();A.preload="auto";
 let actx=null,stream=null,rec=null,recMark=null,recTimer=null,chunks=[],recStart=0;
-const MAXREC=90;
+const MAXREC=60;
 
 /* ---------- opslag van opnames (IndexedDB) ---------- */
 let idb=null;
@@ -239,6 +239,7 @@ async function startNote(src){
     diag("opname gestart"+(document.hidden?" (scherm uit)":"")+" · bron: "+(tr?.label||"?")+(tr?.muted?" · GEDEMPT":""));
     if(tr){tr.onmute=()=>diag("microfoon gedempt door het systeem");tr.onunmute=()=>diag("microfoon weer actief");tr.onended=()=>diag("microfoon gestopt door het systeem")}
     clearTimeout(recTimer);recTimer=setTimeout(()=>stopNote("tijd"),MAXREC*1000);
+    startVAD(stream);
   }catch(err){
     diag("opname mislukt: "+(err.name||err)+(document.hidden?" (scherm uit)":""));
     ping("mark");toast("Alleen gemarkeerd: opnemen lukte niet");
@@ -246,8 +247,33 @@ async function startNote(src){
   }
   renderMarks();renderHead();
 }
+/* Stopt de opname vanzelf als je even stil bent: tijdens een opname vangt iOS een druk op de AirPods af
+   (microfoon dempen), dus die bereikt de speler niet. */
+let vad=null;
+const SILENCE=2.5,NOSPEECH=12;
+function startVAD(s){
+  stopVAD();
+  try{
+    actx=actx||new (window.AudioContext||window.webkitAudioContext)();if(actx.state==="suspended")actx.resume();
+    const src=actx.createMediaStreamSource(s),an=actx.createAnalyser();an.fftSize=1024;src.connect(an);
+    const buf=new Float32Array(an.fftSize),t0=Date.now();
+    let floor=null,peak=-100,spoke=0,quietSince=null,last=Date.now(),lvl=-100;
+    vad={src,timer:setInterval(()=>{
+      an.getFloatTimeDomainData(buf);let sum=0;for(const v of buf)sum+=v*v;
+      const db=10*Math.log10(sum/buf.length+1e-12);lvl=lvl<-99?db:lvl*0.6+db*0.4;
+      const now=Date.now(),dt=(now-last)/1000;last=now;const el=(now-t0)/1000;
+      if(floor===null)floor=lvl;else if(lvl<floor)floor=lvl;else if(!spoke)floor+=(lvl-floor)*0.02;
+      peak=Math.max(peak,lvl);
+      const speech=lvl>floor+12,quiet=lvl<Math.max(floor+6,peak-22);
+      if(speech)spoke+=dt;
+      if(spoke>=0.4){if(quiet){quietSince=quietSince||now;if((now-quietSince)/1000>=SILENCE){diag("stilte gehoord (ruis "+floor.toFixed(0)+" dB, piek "+peak.toFixed(0)+" dB)");stopNote("stilte")}}else quietSince=null}
+      else if(el>=NOSPEECH){diag("geen spraak gehoord (ruis "+floor.toFixed(0)+" dB, piek "+peak.toFixed(0)+" dB)");stopNote("geen spraak")}
+    },150)};
+  }catch(e){diag("stiltedetectie werkt niet: "+(e.name||e)+"; opname stopt na "+MAXREC+" s")}
+}
+function stopVAD(){if(vad){clearInterval(vad.timer);try{vad.src.disconnect()}catch(e){}vad=null}}
 function stopNote(why){
-  clearTimeout(recTimer);
+  clearTimeout(recTimer);stopVAD();
   if(!rec)return false;
   try{rec.stop()}catch(e){}
   log("recstop",{why});ping("stop");diag("opname gestopt ("+why+")");
@@ -255,7 +281,7 @@ function stopNote(why){
   return true;
 }
 function setRecUI(on){$("player").classList.toggle("recording",on);$("mark").textContent=on?"Klaar":"Notitie";
-  if(on){$("now").className="now isrec";$("now").innerHTML='<span class="who">Neemt op</span>Spreek je notitie in. Druk 1× op je oordopje of op Klaar als je klaar bent.'}
+  if(on){$("now").className="now isrec";$("now").innerHTML='<span class="who">Neemt op</span>Spreek je notitie in. Ben je even stil, dan gaat de aflevering vanzelf verder. Of tik op Klaar.'}
   else{renderNow.s=undefined}}
 
 function back(){A.currentTime=Math.max(0,A.currentTime-15);log("back");ping("mark");toast("15 seconden terug")}
