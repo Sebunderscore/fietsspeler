@@ -234,7 +234,10 @@ async function startNote(src){
       else diag("opname leeg ("+blob.size+" bytes)");
       renderMarks();setRecUI(false)};
     rec.start(1000);
-    ping("start");setRecUI(true);diag("opname gestart"+(document.hidden?" (scherm uit)":""));
+    ping("start");setRecUI(true);
+    const tr=stream.getAudioTracks()[0];
+    diag("opname gestart"+(document.hidden?" (scherm uit)":"")+" · bron: "+(tr?.label||"?")+(tr?.muted?" · GEDEMPT":""));
+    if(tr){tr.onmute=()=>diag("microfoon gedempt door het systeem");tr.onunmute=()=>diag("microfoon weer actief");tr.onended=()=>diag("microfoon gestopt door het systeem")}
     clearTimeout(recTimer);recTimer=setTimeout(()=>stopNote("tijd"),MAXREC*1000);
   }catch(err){
     diag("opname mislukt: "+(err.name||err)+(document.hidden?" (scherm uit)":""));
