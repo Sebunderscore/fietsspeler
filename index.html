@@ -1,0 +1,384 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<meta name="apple-mobile-web-app-title" content="Fietsspeler">
+<title>Fietsspeler</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=Atkinson+Hyperlegible+Mono:wght@400;600&display=swap">
+<style>
+/*
+VOICE: kalm en direct, een gereedschap voor onderweg; grote knoppen, weinig tekst
+IDEA: een fietslamp/reflector: één felle oranje knop op een rustige grond
+PICTURE: de grote afspeelknop met daaronder de zin die nu klinkt
+COLOUR and TYPE: grijsblauwe grond, inkt, reflectororanje, rood alleen voor 'neemt op'; Atkinson Hyperlegible
+LAYOUT: één kolom, speler bovenaan, daaronder afleveringen, notities en instellingen
+*/
+:root{color-scheme:light dark;
+  --bg:light-dark(#eef2f5,#0d1820);--card:light-dark(#ffffff,#15232d);--ink:light-dark(#10202b,#e4ecf1);
+  --mut:light-dark(#566874,#93a6b2);--line:light-dark(#d5dee4,#24363f);--acc:light-dark(#d9480f,#ff7a3d);
+  --accink:light-dark(#ffffff,#1a0d05);--soft:light-dark(#fde9df,#33201a);--ex:light-dark(#1f6f78,#7fd0d6);
+  --rec:light-dark(#c92a2a,#ff6b6b);--recbg:light-dark(#ffe3e3,#3a1717)}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Atkinson Hyperlegible",system-ui,sans-serif;overflow-x:clip}
+.wrap{max-width:640px;margin:0 auto;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:calc(16px + env(safe-area-inset-top,0px)) calc(48px + env(safe-area-inset-bottom,0px));display:grid;gap:20px}
+h1{font-size:22px;line-height:1.1;margin:0}
+.sub{color:var(--mut);font-size:14px;margin:2px 0 0}
+.player{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:20px;display:grid;gap:16px}
+.player.recording{border-color:var(--rec);box-shadow:0 0 0 3px var(--recbg)}
+.eptitle{font-size:14px;color:var(--mut)}
+.eptitle b{color:var(--ink);font-size:20px;display:block;line-height:1.2;margin-top:2px}
+.now{min-height:96px;font-size:18px;line-height:1.45;border-left:3px solid var(--line);padding-left:12px}
+.now .who{display:block;font-size:13px;color:var(--mut)}
+.now.isex{border-color:var(--ex)}.now.isex .who{color:var(--ex);font-weight:700}
+.now.isrec{border-color:var(--rec)}.now.isrec .who{color:var(--rec);font-weight:700}
+.bar{height:44px;display:flex;align-items:center;cursor:pointer;touch-action:none}
+.track{position:relative;height:6px;background:var(--line);border-radius:3px;width:100%}
+.fill{position:absolute;inset:0 auto 0 0;background:var(--acc);border-radius:3px}
+.tick{position:absolute;top:-4px;width:3px;height:14px;border-radius:2px;background:var(--ink);transform:translateX(-1px)}
+.tick.x{background:var(--ex);opacity:.55;height:6px;top:0;width:2px}
+.times{display:flex;justify-content:space-between;font:13px "Atkinson Hyperlegible Mono",monospace;color:var(--mut);font-variant-numeric:tabular-nums;margin-top:-8px}
+.ctl{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:12px}
+button{font:inherit;color:inherit;cursor:pointer}
+button:focus-visible{outline:3px solid var(--acc);outline-offset:3px}
+.round{width:64px;height:64px;border-radius:50%;border:1px solid var(--line);background:var(--card);font-size:15px;font-weight:700;justify-self:center}
+.big{width:104px;height:104px;border-radius:50%;border:0;background:var(--acc);color:var(--accink);display:grid;place-items:center}
+.big svg{width:42px;height:42px;fill:currentColor}
+.markbtn{justify-self:center;width:64px;height:64px;border-radius:50%;border:2px solid var(--acc);background:var(--soft);color:var(--acc);font-weight:700;font-size:13px}
+.recording .markbtn{border-color:var(--rec);background:var(--rec);color:#fff}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;font-size:14px;color:var(--mut)}
+.seg{display:flex;gap:4px;flex-wrap:wrap}
+.seg button{min-height:36px;padding:0 10px;border-radius:18px;border:1px solid var(--line);background:transparent;font-size:14px}
+.seg button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.toast{position:fixed;left:50%;bottom:calc(24px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:22px;font-size:15px;opacity:0;transition:opacity .2s;pointer-events:none;max-width:90vw;text-align:center}
+.toast.on{opacity:1}
+.panel{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:4px 16px}
+.panel summary{min-height:44px;display:flex;align-items:center;font-weight:700;cursor:pointer}
+.panel ol{padding-left:20px;margin:4px 0 12px}.panel li{margin-bottom:8px}
+.keys{display:grid;grid-template-columns:auto 1fr;gap:6px 14px;margin:8px 0 14px;font-size:15px}
+.keys dt{font-weight:700;white-space:nowrap}.keys dd{margin:0}
+.set{display:grid;gap:6px;margin:6px 0 14px}
+.set p{margin:0;font-size:14px;color:var(--mut)}
+.diag{font:12px/1.5 "Atkinson Hyperlegible Mono",monospace;color:var(--mut);max-height:180px;overflow:auto;background:var(--bg);border-radius:8px;padding:8px;margin:0 0 12px;white-space:pre-wrap}
+h2{font-size:18px;margin:0 0 8px}
+.eps{display:grid;gap:6px}
+.ep{display:grid;grid-template-columns:36px 1fr auto;gap:10px;align-items:center;min-height:52px;padding:6px 12px;border-radius:12px;border:1px solid var(--line);background:var(--card);text-align:left}
+.ep .n{font:600 15px "Atkinson Hyperlegible Mono",monospace;color:var(--mut)}
+.ep .d{font-size:13px;color:var(--mut);font-variant-numeric:tabular-nums;text-align:right}
+.ep[aria-current=true]{border-color:var(--acc);box-shadow:inset 3px 0 0 var(--acc)}
+.prog{display:block;height:3px;background:var(--line);border-radius:2px;margin-top:4px}
+.prog i{display:block;height:100%;background:var(--acc);border-radius:2px}
+.sendrow{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:10px}
+.primary{min-height:48px;padding:0 18px;border-radius:24px;border:0;background:var(--acc);color:var(--accink);font-weight:700}
+.ghost{min-height:44px;padding:0 14px;border-radius:22px;border:1px solid var(--line);background:transparent;font-size:14px}
+.marks{display:grid;gap:10px}
+.mk{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px;display:grid;gap:8px}
+.mk .top{display:flex;justify-content:space-between;gap:8px;font-size:13px;color:var(--mut);flex-wrap:wrap}
+.mk .ctx{font-size:15px}
+.mk .ctx .exl{color:var(--ex);font-weight:700}
+.mk audio{width:100%;height:40px}
+.mk .noclip{font-size:13px;color:var(--mut)}
+.mk textarea{width:100%;min-height:44px;font:16px/1.4 "Atkinson Hyperlegible",system-ui,sans-serif;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:8px}
+.mk .acts{display:flex;gap:8px;flex-wrap:wrap}
+.empty{color:var(--mut);font-size:15px;background:var(--card);border:1px dashed var(--line);border-radius:12px;padding:14px;margin:0}
+.badge{font-size:12px;padding:1px 8px;border-radius:10px;background:var(--soft);color:var(--acc)}
+.badge.sent{background:var(--bg);color:var(--mut)}
+@media (prefers-reduced-motion:reduce){.toast{transition:none}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>Fietsspeler</h1>
+    <p class="sub">Muziektheorie in het kort, afleveringen 1 tot en met 13</p>
+  </header>
+
+  <section class="player" id="player" aria-label="Speler">
+    <div class="eptitle" id="eptitle">Aflevering 1<b>Music You Already Know</b></div>
+    <div class="now" id="now"><span class="who">Klaar om te starten</span>Druk op de oranje knop en sta de microfoon toe. Daarna kan je telefoon in je zak.</div>
+    <div>
+      <div class="bar" id="bar" role="slider" aria-label="Positie in de aflevering" tabindex="0" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+        <div class="track" id="track"><div class="fill" id="fill" style="width:0%"></div></div>
+      </div>
+      <div class="times"><span id="cur">0:00</span><span id="tot">0:00</span></div>
+    </div>
+    <div class="ctl">
+      <button class="round" id="back" aria-label="15 seconden terug">-15</button>
+      <button class="big" id="play" aria-label="Afspelen"><svg id="ico" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg></button>
+      <button class="markbtn" id="mark" aria-label="Markeer en spreek in">Notitie</button>
+    </div>
+    <div class="row">
+      <div class="seg" id="speed" role="group" aria-label="Snelheid">
+        <button data-r="1" aria-pressed="true">1×</button><button data-r="1.15" aria-pressed="false">1,15×</button><button data-r="1.3" aria-pressed="false">1,3×</button>
+      </div>
+      <span id="micstate">Microfoon: nog niet gevraagd</span>
+    </div>
+  </section>
+
+  <details class="panel" id="help" open>
+    <summary>Zo werkt het op de fiets</summary>
+    <dl class="keys">
+      <dt>1× drukken</dt><dd>pauze of verder</dd>
+      <dt>2× drukken</dt><dd>notitie: de aflevering stopt, je hoort een hoge ping en je kunt praten. Druk 1× als je klaar bent; dan klinkt een lage ping en gaat de aflevering verder. Na 90 seconden stopt de opname vanzelf.</dd>
+      <dt>3× drukken</dt><dd>15 seconden terug</dd>
+    </dl>
+    <ol>
+      <li>Open deze pagina in Safari, druk op de oranje knop en tik op <b>Sta toe</b> bij de microfoon.</li>
+      <li>Vergrendel je telefoon. Bediening gaat via je oordopjes.</li>
+      <li>Thuis: druk op <b>Stuur naar Mac</b> en kies AirDrop. Claude zet je opnames dan om naar tekst en koppelt ze aan het juiste moment.</li>
+    </ol>
+  </details>
+
+  <section aria-labelledby="h-eps">
+    <h2 id="h-eps">Afleveringen</h2>
+    <div class="eps" id="eps"></div>
+  </section>
+
+  <section aria-labelledby="h-marks">
+    <h2 id="h-marks">Notities</h2>
+    <div class="sendrow">
+      <button class="primary" id="send">Stuur naar Mac</button>
+      <span id="sendinfo" class="sub"></span>
+    </div>
+    <div class="marks" id="marks"><p class="empty">Nog geen notities. Druk tijdens het luisteren 2× op je oordopje en spreek je opmerking in.</p></div>
+  </section>
+
+  <details class="panel">
+    <summary>Instellingen en test</summary>
+    <div class="set">
+      <strong>Microfoon</strong>
+      <div class="seg" id="micmode" role="group" aria-label="Wanneer de microfoon aan is">
+        <button data-m="mark" aria-pressed="true">Alleen bij notitie</button><button data-m="always" aria-pressed="false">Hele rit aan</button>
+      </div>
+      <p>Alleen bij notitie: de podcast klinkt op volle kwaliteit. Werkt het opnemen met je scherm op slot niet, kies dan Hele rit aan. Dan blijft de microfoon open; bij oudere AirPods klinkt de podcast dan als een telefoongesprek.</p>
+    </div>
+    <div class="set">
+      <strong>Testlogboek</strong>
+      <p>Wat de speler deed, met tijd. Handig als iets niet werkte.</p>
+    </div>
+    <pre class="diag" id="diag"></pre>
+  </details>
+</div>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const fmt=s=>{s=Math.max(0,Math.floor(s||0));return Math.floor(s/60)+":"+String(s%60).padStart(2,"0")};
+const LS={get(k,d){try{const v=localStorage.getItem("fiets:"+k);return v?JSON.parse(v):d}catch(e){return d}},set(k,v){try{localStorage.setItem("fiets:"+k,JSON.stringify(v))}catch(e){}}};
+
+let EPS=[],cur=LS.get("ep",1),pos=LS.get("pos",{}),marks=LS.get("marks",[]),events=LS.get("events",[]),rate=LS.get("rate",1),micMode=LS.get("micmode","mark");
+const A=new Audio();A.preload="auto";
+let actx=null,stream=null,rec=null,recMark=null,recTimer=null,chunks=[],recStart=0;
+const MAXREC=90;
+
+/* ---------- opslag van opnames (IndexedDB) ---------- */
+let idb=null;
+const idbReady=new Promise(res=>{try{const r=indexedDB.open("fietsspeler",1);r.onupgradeneeded=()=>r.result.createObjectStore("clips");r.onsuccess=()=>{idb=r.result;res(idb)};r.onerror=()=>res(null)}catch(e){res(null)}});
+async function putClip(id,blob){await idbReady;if(!idb)return;return new Promise(r=>{const tx=idb.transaction("clips","readwrite");tx.objectStore("clips").put(blob,id);tx.oncomplete=()=>r(true);tx.onerror=()=>r(false)})}
+async function getClip(id){await idbReady;if(!idb)return null;return new Promise(r=>{const q=idb.transaction("clips").objectStore("clips").get(id);q.onsuccess=()=>r(q.result||null);q.onerror=()=>r(null)})}
+async function delClip(id){await idbReady;if(!idb)return;idb.transaction("clips","readwrite").objectStore("clips").delete(id)}
+
+const ep=()=>EPS.find(e=>e.n===cur);
+function lineAt(e,t){if(!e)return null;let s=null;for(const g of e.segs){if(g.k==="p")continue;if(g.a<=t+0.05)s=g;else break}return s}
+
+function toast(msg){const t=$("toast");t.textContent=msg;t.classList.add("on");clearTimeout(toast.h);toast.h=setTimeout(()=>t.classList.remove("on"),2200)}
+function diag(msg){const line=new Date().toLocaleTimeString("nl-NL")+"  "+msg;const d=LS.get("diag",[]);d.push(line);while(d.length>200)d.shift();LS.set("diag",d);$("diag").textContent=d.slice().reverse().join("\n")}
+function ping(kind){
+  try{
+    actx=actx||new (window.AudioContext||window.webkitAudioContext)();
+    if(actx.state==="suspended")actx.resume();
+    const now=actx.currentTime,notes=kind==="start"?[880,1318.5]:kind==="stop"?[659.3,440]:[987.8];
+    notes.forEach((f,i)=>{const d=i*0.13,o=actx.createOscillator(),g=actx.createGain();o.frequency.value=f;
+      g.gain.setValueAtTime(0.0001,now+d);g.gain.exponentialRampToValueAtTime(0.3,now+d+0.01);g.gain.exponentialRampToValueAtTime(0.0001,now+d+0.2);
+      o.connect(g).connect(actx.destination);o.start(now+d);o.stop(now+d+0.22)});
+  }catch(e){}
+}
+
+/* ---------- logboek: klok en positie bij elke handeling ---------- */
+function log(ev,extra){const row={at:Date.now(),ev,ep:cur,t:+(A.currentTime||0).toFixed(1),...extra};events.push(row);while(events.length>3000)events.shift();LS.set("events",events);return row}
+function savePos(){pos[cur]=+(A.currentTime||0).toFixed(1);LS.set("pos",pos);LS.set("ep",cur)}
+
+/* ---------- microfoon ---------- */
+function setMicState(txt){$("micstate").textContent="Microfoon: "+txt}
+async function openMic(){
+  if(stream&&stream.getAudioTracks().some(t=>t.readyState==="live"))return stream;
+  stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}});
+  setMicState(micMode==="always"?"aan (hele rit)":"toegestaan");return stream;
+}
+function closeMic(){if(stream){stream.getTracks().forEach(t=>t.stop());stream=null}}
+async function prepareMic(){
+  if(!navigator.mediaDevices?.getUserMedia){setMicState("niet beschikbaar in deze browser");diag("geen getUserMedia");return}
+  try{await openMic();diag("microfoon toegestaan ("+micMode+")");if(micMode==="mark")closeMic();setMicState(micMode==="always"?"aan (hele rit)":"toegestaan")}
+  catch(e){setMicState("geweigerd");diag("microfoon geweigerd: "+e.name)}
+}
+function pickMime(){const c=["audio/mp4","audio/webm;codecs=opus","audio/webm"];for(const m of c){try{if(MediaRecorder.isTypeSupported(m))return m}catch(e){}}return ""}
+
+async function startNote(src){
+  const e=ep();if(!e||rec)return;
+  const t=A.currentTime;const s=lineAt(e,t);
+  const id=Date.now().toString(36)+Math.random().toString(36).slice(2,5);
+  const m={id,at:Date.now(),ep:cur,t:+t.toFixed(1),ctx:s?(s.k==="ex"?s.id+" · "+s.x:s.x):"",exid:s&&s.k==="ex"?s.id:null,note:"",clip:false,dur:0,sent:false,src,hidden:document.hidden};
+  marks.unshift(m);LS.set("marks",marks);log("mark",{id,src,hidden:document.hidden});
+  A.pause();
+  try{
+    await openMic();
+    const mime=pickMime();chunks=[];rec=new MediaRecorder(stream,mime?{mimeType:mime}:undefined);recMark=m;recStart=Date.now();
+    rec.ondataavailable=ev=>{if(ev.data&&ev.data.size)chunks.push(ev.data)};
+    rec.onstop=async()=>{const mm=recMark;const blob=new Blob(chunks,{type:rec.mimeType||mime||"audio/mp4"});const dur=(Date.now()-recStart)/1000;
+      rec=null;recMark=null;if(micMode==="mark")closeMic();
+      if(mm&&blob.size>1000){await putClip(mm.id,blob);mm.clip=true;mm.dur=+dur.toFixed(1);mm.mime=blob.type;LS.set("marks",marks);diag("opname bewaard: "+dur.toFixed(0)+" s, "+Math.round(blob.size/1024)+" kB")}
+      else diag("opname leeg ("+blob.size+" bytes)");
+      renderMarks();setRecUI(false)};
+    rec.start(1000);
+    ping("start");setRecUI(true);diag("opname gestart"+(document.hidden?" (scherm uit)":""));
+    clearTimeout(recTimer);recTimer=setTimeout(()=>stopNote("tijd"),MAXREC*1000);
+  }catch(err){
+    diag("opname mislukt: "+(err.name||err)+(document.hidden?" (scherm uit)":""));
+    ping("mark");toast("Alleen gemarkeerd: opnemen lukte niet");
+    setTimeout(()=>A.play().catch(()=>{}),600);
+  }
+  renderMarks();renderHead();
+}
+function stopNote(why){
+  clearTimeout(recTimer);
+  if(!rec)return false;
+  try{rec.stop()}catch(e){}
+  log("recstop",{why});ping("stop");diag("opname gestopt ("+why+")");
+  setTimeout(()=>A.play().catch(e=>diag("verder spelen mislukt: "+e.name)),450);
+  return true;
+}
+function setRecUI(on){$("player").classList.toggle("recording",on);$("mark").textContent=on?"Klaar":"Notitie";
+  if(on){$("now").className="now isrec";$("now").innerHTML='<span class="who">Neemt op</span>Spreek je notitie in. Druk 1× op je oordopje of op Klaar als je klaar bent.'}
+  else{renderNow.s=undefined}}
+
+function back(){A.currentTime=Math.max(0,A.currentTime-15);log("back");ping("mark");toast("15 seconden terug")}
+
+/* ---------- bediening via oordopjes en vergrendelscherm ---------- */
+if("mediaSession" in navigator){
+  const ms=navigator.mediaSession,h=(a,f)=>{try{ms.setActionHandler(a,f)}catch(e){}};
+  h("play",()=>{if(!stopNote("oordop"))A.play()});
+  h("pause",()=>{if(!stopNote("oordop"))A.pause()});
+  h("nexttrack",()=>{if(rec)stopNote("oordop");else startNote("oordop")});
+  h("seekforward",()=>{if(rec)stopNote("oordop");else startNote("oordop")});
+  h("previoustrack",back);h("seekbackward",back);
+}
+function setMeta(){
+  if(!("mediaSession" in navigator))return;const e=ep();if(!e)return;const s=lineAt(e,A.currentTime);
+  const title=s&&s.k==="ex"?"♪ "+s.x:e.title;if(setMeta.last===title)return;setMeta.last=title;
+  try{navigator.mediaSession.metadata=new MediaMetadata({title,artist:"Aflevering "+e.n+" · "+e.title,album:"Muziektheorie in het kort"})}catch(x){}
+}
+
+function load(n,autoplay){
+  const e=EPS.find(x=>x.n===n);if(!e)return;
+  if(cur!==n||!A.src){cur=n;A.src="audio/e"+String(n).padStart(2,"0")+".mp3";
+    A.addEventListener("loadedmetadata",()=>{const p=pos[n]||0;if(p&&p<e.dur-3)A.currentTime=p;A.playbackRate=rate;if(autoplay)A.play().catch(()=>{})},{once:true})}
+  else if(autoplay)A.play().catch(()=>{});
+  LS.set("ep",cur);setMeta.last=null;renderHead();renderEps();setMeta();
+}
+
+A.addEventListener("play",()=>{log("play");$("play").setAttribute("aria-label","Pauze");$("ico").innerHTML='<path d="M6 5h4v14H6zM14 5h4v14h-4z"/>';try{navigator.mediaSession.playbackState="playing"}catch(e){}});
+A.addEventListener("pause",()=>{log("pause");savePos();$("play").setAttribute("aria-label","Afspelen");$("ico").innerHTML='<path d="M8 5v14l11-7z"/>';try{navigator.mediaSession.playbackState=rec?"playing":"paused"}catch(e){}});
+A.addEventListener("ended",()=>{pos[cur]=0;LS.set("pos",pos);log("end");const nx=EPS.find(x=>x.n===cur+1);if(nx){load(nx.n,true);toast("Volgende aflevering")}});
+let lastSave=0;
+A.addEventListener("timeupdate",()=>{
+  const e=ep();if(!e)return;const t=A.currentTime;
+  $("fill").style.width=(100*t/e.dur)+"%";$("cur").textContent=fmt(t);$("bar").setAttribute("aria-valuenow",Math.round(100*t/e.dur));
+  if(!rec){const s=lineAt(e,t);if(s!==renderNow.s){renderNow.s=s;renderNow(s)}}
+  setMeta();
+  if(Date.now()-lastSave>5000){lastSave=Date.now();savePos();renderEps()}
+});
+
+function renderNow(s){
+  const n=$("now");if(!s){n.className="now";n.innerHTML='<span class="who">Begin</span>';return}
+  n.className="now"+(s.k==="ex"?" isex":"");
+  n.innerHTML='<span class="who">'+(s.k==="ex"?"Voorbeeld "+esc(s.id)+(s.add?" · toegevoegd":""):s.k==="T"?"Docent":"Student")+'</span>'+esc(s.x);
+}
+function renderHead(){
+  const e=ep();if(!e)return;
+  $("eptitle").innerHTML="Aflevering "+e.n+"<b>"+esc(e.title)+"</b>";$("tot").textContent=fmt(e.dur);
+  const tr=$("track");tr.querySelectorAll(".tick").forEach(x=>x.remove());
+  e.segs.filter(g=>g.k==="ex").forEach(g=>{const d=document.createElement("i");d.className="tick x";d.style.left=(100*g.a/e.dur)+"%";tr.appendChild(d)});
+  marks.filter(m=>m.ep===e.n).forEach(m=>{const d=document.createElement("i");d.className="tick";d.style.left=(100*m.t/e.dur)+"%";tr.appendChild(d)});
+  const t=A.src?A.currentTime:(pos[e.n]||0);$("fill").style.width=(100*t/e.dur)+"%";$("cur").textContent=fmt(t);
+  if(!rec){renderNow.s=undefined;if(t)renderNow(lineAt(e,t))}
+}
+function renderEps(){
+  $("eps").innerHTML=EPS.map(e=>{const p=Math.min(100,100*(pos[e.n]||0)/e.dur);
+    return '<button class="ep" data-ep="'+e.n+'" aria-current="'+(e.n===cur)+'"><span class="n">'+String(e.n).padStart(2,"0")+'</span><span>'+esc(e.title)+'<span class="prog"><i style="width:'+p.toFixed(0)+'%"></i></span></span><span class="d">'+fmt(e.dur)+'</span></button>'}).join("");
+}
+const urls={};
+async function renderMarks(){
+  const un=marks.filter(m=>!m.sent).length;
+  $("sendinfo").textContent=marks.length?(un?un+" nog niet verstuurd":"alles verstuurd"):"";
+  if(!marks.length){$("marks").innerHTML='<p class="empty">Nog geen notities. Druk tijdens het luisteren 2× op je oordopje en spreek je opmerking in.</p>';return}
+  $("marks").innerHTML=marks.map(m=>{
+    const e=EPS.find(x=>x.n===m.ep);const when=new Date(m.at).toLocaleString("nl-NL",{weekday:"short",day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"});
+    const ctx=m.exid?'<span class="exl">'+esc(m.ctx)+'</span>':esc(m.ctx||"");
+    return '<article class="mk"><div class="top"><span>Afl. '+m.ep+(e?" · "+esc(e.title):"")+' · '+fmt(m.t)+'</span><span>'+esc(when)+' <span class="badge'+(m.sent?" sent":"")+'">'+(m.sent?"verstuurd":"nieuw")+'</span></span></div>'+
+      '<div class="ctx">'+ctx+'</div>'+
+      (m.clip?'<audio controls preload="none" id="a-'+esc(m.id)+'"></audio>':'<div class="noclip">'+(rec&&recMark===m?"Neemt nu op…":"Geen opname, alleen markering")+'</div>')+
+      '<textarea id="n-'+esc(m.id)+'" data-id="'+esc(m.id)+'" placeholder="Of typ hier je opmerking" aria-label="Opmerking">'+esc(m.note||"")+'</textarea>'+
+      '<div class="acts"><button class="ghost" data-go="'+m.ep+'" data-t="'+m.t+'">Beluister vanaf hier</button><button class="ghost" data-del="'+esc(m.id)+'">Verwijder</button></div></article>'}).join("");
+  for(const m of marks.filter(x=>x.clip)){const el=document.getElementById("a-"+m.id);if(!el)continue;
+    if(!urls[m.id]){const b=await getClip(m.id);if(b)urls[m.id]=URL.createObjectURL(b)}if(urls[m.id])el.src=urls[m.id]}
+}
+
+/* ---------- versturen naar de Mac ---------- */
+$("send").addEventListener("click",async()=>{
+  const list=marks.filter(m=>!m.sent);const use=list.length?list:marks;
+  if(!use.length){toast("Nog niets om te versturen");return}
+  const stamp=new Date().toISOString().slice(0,16).replace(/[:T]/g,"-");
+  const meta={made:Date.now(),marks:use,events:events.filter(ev=>ev.at>=Math.min(...use.map(m=>m.at))-3600e3)};
+  const files=[new File([JSON.stringify(meta,null,1)],"fietsnotities-"+stamp+".json",{type:"application/json"})];
+  for(const m of use){if(!m.clip)continue;const b=await getClip(m.id);if(b){const ext=(b.type||"").includes("webm")?"webm":"m4a";files.push(new File([b],"notitie-"+m.id+"."+ext,{type:b.type||"audio/mp4"}))}}
+  try{
+    if(navigator.canShare&&navigator.canShare({files})){await navigator.share({files,title:"Fietsnotities"})}
+    else{for(const f of files){const a=document.createElement("a");a.href=URL.createObjectURL(f);a.download=f.name;document.body.appendChild(a);a.click();a.remove()}}
+    use.forEach(m=>m.sent=true);LS.set("marks",marks);renderMarks();toast(files.length+" bestanden verstuurd");diag("verstuurd: "+files.length+" bestanden");
+  }catch(e){if(e.name!=="AbortError")toast("Versturen lukte niet: "+e.name);diag("versturen: "+e.name)}
+});
+
+/* ---------- knoppen op het scherm ---------- */
+$("play").addEventListener("click",async()=>{
+  try{actx=actx||new (window.AudioContext||window.webkitAudioContext)();actx.resume()}catch(e){}
+  if(stopNote("scherm"))return;
+  if(!LS.get("micasked",false)||micMode==="always"){LS.set("micasked",true);await prepareMic()}
+  if(!A.src){load(cur,true);return}
+  if(A.paused)A.play().catch(()=>toast("Afspelen lukte niet, probeer opnieuw"));else A.pause();
+});
+$("back").addEventListener("click",back);
+$("mark").addEventListener("click",()=>{if(rec)stopNote("scherm");else startNote("scherm")});
+$("speed").addEventListener("click",ev=>{const b=ev.target.closest("button");if(!b)return;rate=+b.dataset.r;A.playbackRate=rate;LS.set("rate",rate);
+  $("speed").querySelectorAll("button").forEach(x=>x.setAttribute("aria-pressed",x===b))});
+$("micmode").addEventListener("click",async ev=>{const b=ev.target.closest("button");if(!b)return;micMode=b.dataset.m;LS.set("micmode",micMode);
+  $("micmode").querySelectorAll("button").forEach(x=>x.setAttribute("aria-pressed",x===b));
+  if(micMode==="always"){await prepareMic()}else if(!rec){closeMic();setMicState("alleen bij notitie")}diag("microfoonstand: "+micMode)});
+function seekTo(clientX){const r=$("track").getBoundingClientRect(),e=ep();if(!e)return;const f=Math.min(1,Math.max(0,(clientX-r.left)/r.width));
+  if(!A.src){pos[cur]=f*e.dur;LS.set("pos",pos);renderHead()}else A.currentTime=f*e.dur;log("seek")}
+$("bar").addEventListener("pointerdown",ev=>seekTo(ev.clientX));
+$("bar").addEventListener("keydown",ev=>{if(ev.key==="ArrowLeft"){A.currentTime-=5;ev.preventDefault()}if(ev.key==="ArrowRight"){A.currentTime+=5;ev.preventDefault()}});
+document.addEventListener("click",ev=>{
+  const b=ev.target.closest("button");if(!b)return;
+  if(b.dataset.ep){const n=+b.dataset.ep;if(n!==cur){savePos();A.pause();A.removeAttribute("src");cur=n;load(n,true)}else if(A.paused)A.play().catch(()=>{});return}
+  if(b.dataset.go){const n=+b.dataset.go,t=+b.dataset.t;savePos();pos[n]=Math.max(0,t-5);LS.set("pos",pos);if(n!==cur){A.pause();A.removeAttribute("src");cur=n}else A.currentTime=pos[n];load(n,true);window.scrollTo({top:0,behavior:"smooth"});return}
+  if(b.dataset.del){const id=b.dataset.del;const art=b.closest(".mk");
+    if(!art.dataset.confirm){art.dataset.confirm="1";b.textContent="Zeker weten?";setTimeout(()=>{if(art.isConnected){delete art.dataset.confirm;b.textContent="Verwijder"}},4000);return}
+    marks=marks.filter(m=>m.id!==id);LS.set("marks",marks);delClip(id);renderMarks();renderHead()}
+});
+document.addEventListener("input",ev=>{const t=ev.target;if(t.tagName!=="TEXTAREA"||!t.dataset.id)return;const m=marks.find(x=>x.id===t.dataset.id);if(!m)return;m.note=t.value;m.sent=false;LS.set("marks",marks)});
+document.addEventListener("visibilitychange",()=>{diag(document.hidden?"scherm uit / achtergrond":"scherm aan");if(document.hidden)savePos()});
+
+/* ---------- start ---------- */
+$("speed").querySelectorAll("button").forEach(x=>x.setAttribute("aria-pressed",+x.dataset.r===rate));
+$("micmode").querySelectorAll("button").forEach(x=>x.setAttribute("aria-pressed",x.dataset.m===micMode));
+$("diag").textContent=LS.get("diag",[]).slice().reverse().join("\n");
+if(marks.length)$("help").open=false;
+fetch("data.json").then(r=>r.json()).then(d=>{EPS=d.episodes;if(!ep())cur=1;renderHead();renderEps();renderMarks()}).catch(()=>{$("now").textContent="De afleveringen konden niet laden. Herlaad de pagina."});
+}
+</script>
+</body>
+</html>
