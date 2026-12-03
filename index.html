@@ -121,7 +121,7 @@ h2{font-size:18px;margin:0 0 8px}
     <summary>Zo werkt het op de fiets</summary>
     <dl class="keys">
       <dt>1× drukken</dt><dd>pauze of verder</dd>
-      <dt>2× drukken</dt><dd>notitie: de aflevering stopt, je hoort een hoge ping en je kunt praten. Ben je 2 à 3 seconden stil, dan klinkt een lage ping en gaat de aflevering vanzelf verder. Niet drukken tijdens het praten: dan dempt iOS de microfoon. Na 60 seconden stopt de opname altijd.</dd>
+      <dt>2× drukken</dt><dd>notitie: de aflevering stopt, je hoort een hoge ping en je kunt praten. Wacht op de ping en praat dan. Ben je 2 seconden stil, dan klinkt een lage ping en gaat de aflevering vanzelf verder, ook als het waait. Niet drukken tijdens het praten: dan dempt iOS de microfoon. Een notitie duurt hooguit 45 seconden.</dd>
       <dt>3× drukken</dt><dd>15 seconden terug</dd>
     </dl>
     <ol>
@@ -173,7 +173,7 @@ const LS={get(k,d){try{const v=localStorage.getItem("fiets:"+k);return v?JSON.pa
 let EPS=[],cur=LS.get("ep",1),pos=LS.get("pos",{}),marks=LS.get("marks",[]),events=LS.get("events",[]),rate=LS.get("rate",1),micMode=LS.get("micmode","mark");
 const A=new Audio();A.preload="auto";
 let actx=null,stream=null,rec=null,recMark=null,recTimer=null,chunks=[],recStart=0;
-const MAXREC=60;
+const MAXREC=45;
 
 /* ---------- opslag van opnames (IndexedDB) ---------- */
 let idb=null;
@@ -252,24 +252,34 @@ async function startNote(src){
 /* Stopt de opname vanzelf als je even stil bent: tijdens een opname vangt iOS een druk op de AirPods af
    (microfoon dempen), dus die bereikt de speler niet. */
 let vad=null;
-const SILENCE=2.5,NOSPEECH=12;
+const SILENCE=2,NOSPEECH=12;
 function startVAD(s){
   stopVAD();
   try{
     actx=actx||new (window.AudioContext||window.webkitAudioContext)();if(actx.state==="suspended")actx.resume();
-    const src=actx.createMediaStreamSource(s),an=actx.createAnalyser();an.fftSize=1024;src.connect(an);
+    /* Windgeruis zit vooral onder de 250 Hz: filter dat weg en meet alleen het spraakgebied. */
+    const src=actx.createMediaStreamSource(s),an=actx.createAnalyser();an.fftSize=2048;
+    const mk=(type,f)=>{const b=actx.createBiquadFilter();b.type=type;b.frequency.value=f;b.Q.value=0.707;return b};
+    const h1=mk("highpass",250),h2=mk("highpass",250),lp=mk("lowpass",3500);
+    src.connect(h1);h1.connect(h2);h2.connect(lp);lp.connect(an);
     const buf=new Float32Array(an.fftSize),t0=Date.now();
-    let floor=null,peak=-100,spoke=0,quietSince=null,last=Date.now(),lvl=-100;
+    let noise=null,spoke=0,spLvl=null,strongAt=null,quietSince=null,last=Date.now(),lvl=-100;
+    const why=w=>diag(w+" (ruis "+noise.toFixed(0)+" dB, stem "+(spLvl===null?"–":spLvl.toFixed(0))+" dB, gesproken "+spoke.toFixed(1)+" s)");
     vad={src,timer:setInterval(()=>{
       an.getFloatTimeDomainData(buf);let sum=0;for(const v of buf)sum+=v*v;
       const db=10*Math.log10(sum/buf.length+1e-12);lvl=lvl<-99?db:lvl*0.6+db*0.4;
       const now=Date.now(),dt=(now-last)/1000;last=now;const el=(now-t0)/1000;
-      if(floor===null)floor=lvl;else if(lvl<floor)floor=lvl;else if(!spoke)floor+=(lvl-floor)*0.02;
-      peak=Math.max(peak,lvl);
-      const speech=lvl>floor+12,quiet=lvl<Math.max(floor+6,peak-22);
-      if(speech)spoke+=dt;
-      if(spoke>=0.4){if(quiet){quietSince=quietSince||now;if((now-quietSince)/1000>=SILENCE){diag("stilte gehoord (ruis "+floor.toFixed(0)+" dB, piek "+peak.toFixed(0)+" dB)");stopNote("stilte")}}else quietSince=null}
-      else if(el>=NOSPEECH){diag("geen spraak gehoord (ruis "+floor.toFixed(0)+" dB, piek "+peak.toFixed(0)+" dB)");stopNote("geen spraak")}
+      if(noise===null)noise=lvl;
+      const speech=lvl>noise+10;
+      if(speech){spoke+=dt;spLvl=spLvl===null?lvl:spLvl*0.85+lvl*0.15}
+      /* stil = dicht bij het geruis, of duidelijk zachter dan je stem (wind die blijft waaien telt dan als stil) */
+      const quiet=lvl<Math.max(noise+5,(spLvl===null?-100:spLvl)-12);
+      if(lvl<noise)noise=lvl;else if(quiet||!spoke)noise+=(lvl-noise)*0.05;
+      if(spLvl!==null&&lvl>spLvl-6)strongAt=now;
+      if(spoke>=0.4){
+        if(quiet){quietSince=quietSince||now;if((now-quietSince)/1000>=SILENCE){why("stilte gehoord");stopNote("stilte");return}}else quietSince=null;
+        if(strongAt&&(now-strongAt)/1000>=5){why("geen stem meer");stopNote("geen stem meer")}
+      }else if(el>=NOSPEECH){why("geen spraak herkend");stopNote("geen spraak")}
     },150)};
   }catch(e){diag("stiltedetectie werkt niet: "+(e.name||e)+"; opname stopt na "+MAXREC+" s")}
 }
