@@ -191,10 +191,10 @@ function ping(kind){
   try{
     actx=actx||new (window.AudioContext||window.webkitAudioContext)();
     if(actx.state==="suspended")actx.resume();
-    const now=actx.currentTime,notes=kind==="start"?[880,1318.5]:kind==="stop"?[659.3,440]:[987.8];
+    const now=actx.currentTime,notes=kind==="start"?[880,1318.5]:kind==="stop"?[659.3,440]:kind==="tick"?[1760]:[987.8],vol=kind==="tick"?0.06:0.3,len=kind==="tick"?0.05:0.2;
     notes.forEach((f,i)=>{const d=i*0.13,o=actx.createOscillator(),g=actx.createGain();o.frequency.value=f;
-      g.gain.setValueAtTime(0.0001,now+d);g.gain.exponentialRampToValueAtTime(0.3,now+d+0.01);g.gain.exponentialRampToValueAtTime(0.0001,now+d+0.2);
-      o.connect(g).connect(actx.destination);o.start(now+d);o.stop(now+d+0.22)});
+      g.gain.setValueAtTime(0.0001,now+d);g.gain.exponentialRampToValueAtTime(vol,now+d+0.005);g.gain.exponentialRampToValueAtTime(0.0001,now+d+len);
+      o.connect(g).connect(actx.destination);o.start(now+d);o.stop(now+d+len+0.02)});
   }catch(e){}
 }
 
@@ -224,6 +224,8 @@ async function startNote(src){
   const m={id,at:Date.now(),ep:cur,t:+t.toFixed(1),ctx:s?(s.k==="ex"?s.id+" · "+s.x:s.x):"",exid:s&&s.k==="ex"?s.id:null,note:"",clip:false,dur:0,sent:false,src,hidden:document.hidden};
   marks.unshift(m);LS.set("marks",marks);log("mark",{id,src,hidden:document.hidden});
   A.pause();
+  /* zachte tik elke seconde tot de microfoon echt opneemt: dan weet je dat je nog moet wachten */
+  let ticker=setInterval(()=>ping("tick"),1000);const stopTick=()=>{if(ticker){clearInterval(ticker);ticker=null}};setTimeout(stopTick,30000);
   try{
     await openMic();
     const mime=pickMime();chunks=[];rec=new MediaRecorder(stream,mime?{mimeType:mime}:undefined);recMark=m;recStart=Date.now();
@@ -234,7 +236,7 @@ async function startNote(src){
       else diag("opname leeg ("+blob.size+" bytes)");
       renderMarks();setRecUI(false)};
     const t0=Date.now();
-    rec.onstart=()=>{const lat=Date.now()-m.at;log("recstart",{id:m.id,lat});diag("microfoon klaar na "+(lat/1000).toFixed(1)+" s");setTimeout(()=>ping("start"),250)};
+    rec.onstart=()=>{stopTick();const lat=Date.now()-m.at;log("recstart",{id:m.id,lat});diag("microfoon klaar na "+(lat/1000).toFixed(1)+" s");setTimeout(()=>ping("start"),250)};
     rec.start(1000);
     setRecUI(true);
     const tr=stream.getAudioTracks()[0];
@@ -243,6 +245,7 @@ async function startNote(src){
     clearTimeout(recTimer);recTimer=setTimeout(()=>stopNote("tijd"),MAXREC*1000);
     startVAD(stream);
   }catch(err){
+    stopTick();
     diag("opname mislukt: "+(err.name||err)+(document.hidden?" (scherm uit)":""));
     ping("mark");toast("Alleen gemarkeerd: opnemen lukte niet");
     setTimeout(()=>A.play().catch(()=>{}),600);
@@ -252,7 +255,7 @@ async function startNote(src){
 /* Stopt de opname vanzelf als je even stil bent: tijdens een opname vangt iOS een druk op de AirPods af
    (microfoon dempen), dus die bereikt de speler niet. */
 let vad=null;
-const SILENCE=2,NOSPEECH=12;
+const SILENCE=2,NOSPEECH=25;
 function startVAD(s){
   stopVAD();
   try{
