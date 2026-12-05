@@ -187,14 +187,29 @@ function lineAt(e,t){if(!e)return null;let s=null;for(const g of e.segs){if(g.k=
 
 function toast(msg){const t=$("toast");t.textContent=msg;t.classList.add("on");clearTimeout(toast.h);toast.h=setTimeout(()=>t.classList.remove("on"),2200)}
 function diag(msg){const line=new Date().toLocaleTimeString("nl-NL")+"  "+msg;const d=LS.get("diag",[]);d.push(line);while(d.length>200)d.shift();LS.set("diag",d);$("diag").textContent=d.slice().reverse().join("\n")}
-function ping(kind){
+/* iOS: zonder audiosessie 'playback' behandelt Safari Web Audio als 'ambient' en dempt de stil-schakelaar de piepjes.
+   Tijdens opnemen moet de sessie 'play-and-record' zijn; daarna weer 'playback' (anders blijven de AirPods in belkwaliteit). */
+function setSession(t){try{if(navigator.audioSession&&navigator.audioSession.type!==t){navigator.audioSession.type=t;diag("audiosessie: "+t)}}catch(e){}}
+function getCtx(){
+  if(!actx){
+    actx=new (window.AudioContext||window.webkitAudioContext)();
+    /* iOS zet de geluidsmotor op 'suspended' of 'interrupted' bij het wisselen naar de microfoon, bij Siri of het vergrendelscherm: meteen weer wekken */
+    actx.onstatechange=()=>{diag("geluid: "+actx.state);if(actx.state!=="running"&&actx.state!=="closed")actx.resume().catch(()=>{})};
+    /* stille bron die altijd doorloopt, zodat iOS de geluidsmotor op de achtergrond niet stillegt */
+    try{const g=actx.createGain();g.gain.value=0;const o=actx.createOscillator();o.connect(g).connect(actx.destination);o.start()}catch(e){}
+  }
+  if(actx.state!=="running")actx.resume().catch(()=>{});
+  return actx;
+}
+function ping(kind,again){
   try{
-    actx=actx||new (window.AudioContext||window.webkitAudioContext)();
-    if(actx.state==="suspended")actx.resume();
-    const now=actx.currentTime,notes=kind==="start"?[880,1318.5]:kind==="stop"?[659.3,440]:kind==="tick"?[1760]:[987.8],vol=kind==="tick"?0.06:0.3,len=kind==="tick"?0.05:0.2;
-    notes.forEach((f,i)=>{const d=i*0.13,o=actx.createOscillator(),g=actx.createGain();o.frequency.value=f;
+    const c=getCtx();
+    if(c.state!=="running"){if(again){diag("piep '"+kind+"' niet hoorbaar: geluid "+c.state);return}
+      c.resume().then(()=>ping(kind,true)).catch(()=>diag("piep '"+kind+"' niet hoorbaar: geluid "+c.state));return}
+    const now=c.currentTime+0.02,notes=kind==="start"?[880,1318.5]:kind==="stop"?[659.3,440]:kind==="tick"?[1760]:[987.8],vol=kind==="tick"?0.15:0.35,len=kind==="tick"?0.05:0.2;
+    notes.forEach((f,i)=>{const d=i*0.13,o=c.createOscillator(),g=c.createGain();o.frequency.value=f;
       g.gain.setValueAtTime(0.0001,now+d);g.gain.exponentialRampToValueAtTime(vol,now+d+0.005);g.gain.exponentialRampToValueAtTime(0.0001,now+d+len);
-      o.connect(g).connect(actx.destination);o.start(now+d);o.stop(now+d+len+0.02)});
+      o.connect(g).connect(c.destination);o.start(now+d);o.stop(now+d+len+0.02)});
   }catch(e){}
 }
 
@@ -206,10 +221,11 @@ function savePos(){pos[cur]=+(A.currentTime||0).toFixed(1);LS.set("pos",pos);LS.
 function setMicState(txt){$("micstate").textContent="Microfoon: "+txt}
 async function openMic(){
   if(stream&&stream.getAudioTracks().some(t=>t.readyState==="live"))return stream;
+  setSession("play-and-record");
   stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}});
   setMicState(micMode==="always"?"aan (hele rit)":"toegestaan");return stream;
 }
-function closeMic(){if(stream){stream.getTracks().forEach(t=>t.stop());stream=null}}
+function closeMic(){if(stream){stream.getTracks().forEach(t=>t.stop());stream=null}setSession("playback")}
 async function prepareMic(){
   if(!navigator.mediaDevices?.getUserMedia){setMicState("niet beschikbaar in deze browser");diag("geen getUserMedia");return}
   try{await openMic();diag("microfoon toegestaan ("+micMode+")");if(micMode==="mark")closeMic();setMicState(micMode==="always"?"aan (hele rit)":"toegestaan")}
@@ -228,7 +244,7 @@ async function startNote(src){
   let ticker=setInterval(()=>ping("tick"),1000);const stopTick=()=>{if(ticker){clearInterval(ticker);ticker=null}};setTimeout(stopTick,30000);
   try{
     await openMic();
-    const mime=pickMime();chunks=[];rec=new MediaRecorder(stream,mime?{mimeType:mime}:undefined);recMark=m;recStart=Date.now();
+    const mime=pickMime();chunks=[];rec=new MediaRecorder(stream,mime?{mimeType:mime,audioBitsPerSecond:128000}:{audioBitsPerSecond:128000});recMark=m;recStart=Date.now();
     rec.ondataavailable=ev=>{if(ev.data&&ev.data.size)chunks.push(ev.data)};
     rec.onstop=async()=>{const mm=recMark;const blob=new Blob(chunks,{type:rec.mimeType||mime||"audio/mp4"});const dur=(Date.now()-recStart)/1000;
       rec=null;recMark=null;if(micMode==="mark")closeMic();
@@ -236,7 +252,7 @@ async function startNote(src){
       else diag("opname leeg ("+blob.size+" bytes)");
       renderMarks();setRecUI(false)};
     const t0=Date.now();
-    rec.onstart=()=>{stopTick();const lat=Date.now()-m.at;log("recstart",{id:m.id,lat});diag("microfoon klaar na "+(lat/1000).toFixed(1)+" s");setTimeout(()=>ping("start"),250)};
+    rec.onstart=()=>{stopTick();const lat=Date.now()-m.at;log("recstart",{id:m.id,lat});diag("microfoon klaar na "+(lat/1000).toFixed(1)+" s");setTimeout(()=>ping("start"),400)};
     rec.start(1000);
     setRecUI(true);
     const tr=stream.getAudioTracks()[0];
@@ -259,7 +275,7 @@ const SILENCE=2,NOSPEECH=25;
 function startVAD(s){
   stopVAD();
   try{
-    actx=actx||new (window.AudioContext||window.webkitAudioContext)();if(actx.state==="suspended")actx.resume();
+    getCtx();
     /* Windgeruis zit vooral onder de 250 Hz: filter dat weg en meet alleen het spraakgebied. */
     const src=actx.createMediaStreamSource(s),an=actx.createAnalyser();an.fftSize=2048;
     const mk=(type,f)=>{const b=actx.createBiquadFilter();b.type=type;b.frequency.value=f;b.Q.value=0.707;return b};
@@ -388,7 +404,7 @@ $("send").addEventListener("click",async()=>{
 
 /* ---------- knoppen op het scherm ---------- */
 $("play").addEventListener("click",async()=>{
-  try{actx=actx||new (window.AudioContext||window.webkitAudioContext)();actx.resume()}catch(e){}
+  try{setSession(micMode==="always"?"play-and-record":"playback");getCtx()}catch(e){}
   if(stopNote("scherm"))return;
   if(!LS.get("micasked",false)||micMode==="always"){LS.set("micasked",true);await prepareMic()}
   if(!A.src){load(cur,true);return}
@@ -414,9 +430,10 @@ document.addEventListener("click",ev=>{
     marks=marks.filter(m=>m.id!==id);LS.set("marks",marks);delClip(id);renderMarks();renderHead()}
 });
 document.addEventListener("input",ev=>{const t=ev.target;if(t.tagName!=="TEXTAREA"||!t.dataset.id)return;const m=marks.find(x=>x.id===t.dataset.id);if(!m)return;m.note=t.value;m.sent=false;LS.set("marks",marks)});
-document.addEventListener("visibilitychange",()=>{diag(document.hidden?"scherm uit / achtergrond":"scherm aan");if(document.hidden)savePos()});
+document.addEventListener("visibilitychange",()=>{diag(document.hidden?"scherm uit / achtergrond":"scherm aan");if(actx&&actx.state!=="running")actx.resume().catch(()=>{});if(document.hidden)savePos()});
 
 /* ---------- start ---------- */
+setSession(micMode==="always"?"play-and-record":"playback");
 $("speed").querySelectorAll("button").forEach(x=>x.setAttribute("aria-pressed",+x.dataset.r===rate));
 $("micmode").querySelectorAll("button").forEach(x=>x.setAttribute("aria-pressed",x.dataset.m===micMode));
 $("diag").textContent=LS.get("diag",[]).slice().reverse().join("\n");
