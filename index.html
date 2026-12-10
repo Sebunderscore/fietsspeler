@@ -92,7 +92,7 @@ h2{font-size:18px;margin:0 0 8px}
 <div class="wrap">
   <header>
     <h1>Fietsspeler</h1>
-    <p class="sub">Muziektheorie in het kort, afleveringen 1 tot en met 13</p>
+    <p class="sub">Muziektheorie in het kort, afleveringen 1 tot en met 13 · <a href="kijk.html" style="color:inherit">Meelezen met klavier</a></p>
   </header>
 
   <section class="player" id="player" aria-label="Speler">
@@ -392,7 +392,7 @@ $("send").addEventListener("click",async()=>{
   const list=marks.filter(m=>!m.sent);const use=list.length?list:marks;
   if(!use.length){toast("Nog niets om te versturen");return}
   const stamp=new Date().toISOString().slice(0,16).replace(/[:T]/g,"-");
-  const meta={made:Date.now(),marks:use,events:events.filter(ev=>ev.at>=Math.min(...use.map(m=>m.at))-3600e3)};
+  const meta={made:Date.now(),diag:LS.get("diag",[]),ua:navigator.userAgent,marks:use,events:events.filter(ev=>ev.at>=Math.min(...use.map(m=>m.at))-3600e3)};
   const files=[new File([JSON.stringify(meta,null,1)],"fietsnotities-"+stamp+".json",{type:"application/json"})];
   for(const m of use){if(!m.clip)continue;const b=await getClip(m.id);if(b){const ext=(b.type||"").includes("webm")?"webm":"m4a";files.push(new File([b],"notitie-"+m.id+"."+ext,{type:b.type||"audio/mp4"}))}}
   try{
